@@ -15,6 +15,7 @@ Versiones declaradas en `package.json` y fijadas en `package-lock.json`:
 - Testing Library para React: `16.3.3`; `jest-dom`: `8.0.0`; `user-event`: `14.6.15`.
 - ESLint: `10.17.0`; Prettier: `3.10.3`.
 - Entorno de pruebas `jsdom`: `31.3.0`.
+- React Router: 8.5.5
 
 ## Requisitos e instalación
 

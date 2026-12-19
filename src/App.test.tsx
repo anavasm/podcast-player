@@ -7,7 +7,7 @@ describe("App", () => {
     render(<App />);
 
     expect(
-      screen.getByRole("heading", { name: "Podcast Player" }),
+      screen.getByRole("heading", { name: "Podcaster" }),
     ).toBeInTheDocument();
   });
 });

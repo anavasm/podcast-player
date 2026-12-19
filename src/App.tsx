@@ -5,7 +5,6 @@ function App() {
   return (
     <BrowserRouter>
       <main>
-        <h1>Podcast Player</h1>
         <AppRouter />
       </main>
     </BrowserRouter>

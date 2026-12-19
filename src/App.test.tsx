@@ -3,11 +3,12 @@ import { describe, expect, it } from "vitest";
 import App from "./App";
 
 describe("App", () => {
-  it("renders the application heading", () => {
+  it("renders the home link", () => {
     render(<App />);
 
-    expect(
-      screen.getByRole("heading", { name: "Podcaster" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Podcaster" })).toHaveAttribute(
+      "href",
+      "/",
+    );
   });
 });

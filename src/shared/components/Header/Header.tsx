@@ -1,6 +1,5 @@
-// src/shared/components/Header/Header.tsx
-
 import { NavigationLink } from "../NavigationLink/NavigationLink";
+import { NavigationIndicator } from "../NavigationIndicator/NavigationIndicator";
 import styles from "./Header.module.css";
 
 export function Header() {
@@ -10,6 +9,7 @@ export function Header() {
         <NavigationLink to="/" className={styles.brand}>
           Podcaster
         </NavigationLink>
+        <NavigationIndicator />
       </div>
     </header>
   );

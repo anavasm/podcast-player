@@ -1,0 +1,67 @@
+import type { PodcastSummary } from "../models/podcast";
+
+type JsonObject = Record<string, unknown>;
+
+function object(value: unknown, path: string): JsonObject {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`Invalid Apple response: ${path} must be an object`);
+  }
+  return value as JsonObject;
+}
+
+function array(value: unknown, path: string): unknown[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`Invalid Apple response: ${path} must be an array`);
+  }
+  return value;
+}
+
+function text(value: unknown, path: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new Error(
+      `Invalid Apple response: ${path} must be a non-empty string`,
+    );
+  }
+  return value;
+}
+
+function optionalText(value: unknown, path: string): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  return text(value, path);
+}
+
+function label(value: unknown, path: string): string {
+  return text(object(value, path).label, `${path}.label`);
+}
+
+function optionalLabel(value: unknown, path: string): string | null {
+  if (value === undefined || value === null) return null;
+  return optionalText(object(value, path).label, `${path}.label`);
+}
+
+export function mapPodcastList(input: unknown): PodcastSummary[] {
+  const root = object(input, "root");
+  const feed = object(root.feed, "feed");
+
+  return array(feed.entry, "feed.entry").map((item, index) => {
+    const path = `feed.entry[${index}]`;
+    const entry = object(item, path);
+    const id = object(entry.id, `${path}.id`);
+    const attributes = object(id.attributes, `${path}.id.attributes`);
+    const images =
+      entry["im:image"] == null
+        ? []
+        : array(entry["im:image"], `${path}.im:image`);
+
+    return {
+      id: text(attributes["im:id"], `${path}.id.attributes.im:id`),
+      title: label(entry["im:name"], `${path}.im:name`),
+      author: label(entry["im:artist"], `${path}.im:artist`),
+      imageUrl:
+        images.length > 0
+          ? label(images[images.length - 1], `${path}.im:image[last]`)
+          : null,
+      description: optionalLabel(entry.summary, `${path}.summary`),
+    };
+  });
+}

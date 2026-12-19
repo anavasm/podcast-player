@@ -1,8 +1,14 @@
+import { BrowserRouter } from "react-router";
+import { AppRouter } from "./app/router";
+import { NavigationProvider } from "./contexts/navigation";
+
 function App() {
   return (
-    <main>
-      <h1>Podcast Player</h1>
-    </main>
+    <BrowserRouter>
+      <NavigationProvider>
+        <AppRouter />
+      </NavigationProvider>
+    </BrowserRouter>
   );
 }
 

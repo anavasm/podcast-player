@@ -19,6 +19,8 @@ export type PodcastEpisodeSummary = {
   title: string;
   releasedAt: string | null;
   durationMilliseconds: number | null;
+  description: string | null;
+  audioUrl: string | null;
 };
 
 export type PodcastLookup = {

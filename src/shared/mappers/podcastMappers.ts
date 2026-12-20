@@ -57,6 +57,7 @@ export function mapPodcastList(input: unknown): PodcastSummary[] {
       id: text(attributes["im:id"], `${path}.id.attributes.im:id`),
       title: label(entry["im:name"], `${path}.im:name`),
       author: label(entry["im:artist"], `${path}.im:artist`),
+      // Apple may return several resolutions; the final entry is the largest.
       imageUrl:
         images.length > 0
           ? label(images[images.length - 1], `${path}.im:image[last]`)
@@ -67,6 +68,7 @@ export function mapPodcastList(input: unknown): PodcastSummary[] {
 }
 
 function appleId(value: unknown, path: string): string {
+  // iTunes can encode IDs as numbers or digit-only strings; normalize both forms.
   if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) {
     return String(value);
   }
@@ -101,6 +103,7 @@ export function mapPodcastLookup(
   const root = object(input, "root");
   const results = array(root.results, "results");
   const count = optionalNonNegativeInteger(root.resultCount, "resultCount");
+  // The count is a consistency check for a complete, untruncated lookup response.
   if (count === null || count !== results.length) {
     throw new Error(
       "Invalid Apple response: resultCount does not match results",
@@ -124,6 +127,7 @@ export function mapPodcastLookup(
     id,
     title: text(rawPodcast.trackName, "podcast.trackName"),
     author: text(rawPodcast.artistName, "podcast.artistName"),
+    // Prefer the larger artwork, but keep a 100 px fallback for older responses.
     imageUrl:
       optionalLookupText(rawPodcast.artworkUrl600, "podcast.artworkUrl600") ??
       optionalLookupText(rawPodcast.artworkUrl100, "podcast.artworkUrl100"),
@@ -137,6 +141,7 @@ export function mapPodcastLookup(
     .filter((item) => item.kind === "podcast-episode")
     .map((item, index) => {
       const path = `episodes[${index}]`;
+      // Episode entries must belong to the podcast selected from this lookup.
       if (appleId(item.collectionId, `${path}.collectionId`) !== id) {
         throw new Error(
           `Invalid Apple response: ${path} belongs to another podcast`,
@@ -150,8 +155,47 @@ export function mapPodcastLookup(
           item.trackTimeMillis,
           `${path}.trackTimeMillis`,
         ),
+        description: optionalEpisodeDescription(
+          item.description,
+          `${path}.description`,
+        ),
+        audioUrl: optionalEpisodeAudioUrl(
+          item.episodeUrl,
+          `${path}.episodeUrl`,
+        ),
       };
     });
 
   return { podcast, episodes };
+}
+
+function optionalEpisodeDescription(
+  value: unknown,
+  path: string,
+): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") {
+    throw new Error(`Invalid Apple response: ${path} must be a string`);
+  }
+  // Whitespace-only descriptions are treated as unavailable content.
+  return value.trim() ? value : null;
+}
+
+function optionalEpisodeAudioUrl(value: unknown, path: string): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") {
+    throw new Error(`Invalid Apple response: ${path} must be a URL`);
+  }
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`Invalid Apple response: ${path} must be an absolute URL`);
+  }
+  // Restrict playback sources to HTTP(S) so the episode can be used safely.
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error(`Invalid Apple response: ${path} must use HTTP or HTTPS`);
+  }
+  return url.href;
 }

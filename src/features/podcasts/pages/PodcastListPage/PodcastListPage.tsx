@@ -1,10 +1,13 @@
+import { useState } from "react";
 import { useIsRestoring } from "@tanstack/react-query";
 import { useFinishNavigationWhenReady } from "../../../../contexts/navigation";
 import { usePodcasts } from "../../hooks/usePodcasts";
 import { PodcastCard } from "../../components/PodcastCard/PodcastCard";
 import styles from "./PodcastListPage.module.css";
+import { PodcastFilter } from "../../components/PodcastFilter/PodcastFilter";
 
 export function PodcastListPage() {
+  const [filter, setFilter] = useState("");
   const query = usePodcasts();
   const isRestoring = useIsRestoring();
 
@@ -20,14 +23,31 @@ export function PodcastListPage() {
     if (query.data !== undefined) {
       if (query.data.length === 0) return <p>No podcasts found.</p>;
 
+      const normalizedFilter = filter.trim().toLowerCase();
+      const podcasts = query.data.filter((podcast) =>
+        [podcast.title, podcast.author].some((value) =>
+          value.toLowerCase().includes(normalizedFilter),
+        ),
+      );
       return (
-        <ul className={styles.grid}>
-          {query.data.map((podcast) => (
-            <li key={podcast.id} className={styles.item}>
-              <PodcastCard podcast={podcast} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <PodcastFilter
+            onChange={setFilter}
+            value={filter}
+            resultCount={podcasts.length}
+          />
+          {podcasts.length === 0 ? (
+            <p>No podcasts match your filter.</p>
+          ) : (
+            <ul className={styles.grid}>
+              {podcasts.map((podcast) => (
+                <li key={podcast.id} className={styles.item}>
+                  <PodcastCard podcast={podcast} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       );
     }
 

@@ -47,6 +47,66 @@ afterEach(() => {
 });
 
 describe("PodcastListPage", () => {
+  it("filters by title or author and updates the result count", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData(podcastQueryKeys.list, [
+      {
+        id: "1",
+        title: "The Joe Budden Podcast",
+        author: "Joe Budden Network",
+        imageUrl: null,
+        description: null,
+      },
+      {
+        id: "2",
+        title: "Music Weekly",
+        author: "Jane Smith",
+        imageUrl: null,
+        description: null,
+      },
+    ]);
+    const user = userEvent.setup();
+    render(app(client));
+
+    await user.click(screen.getByRole("link", { name: "Go to podcasts" }));
+    const input = screen.getByRole("searchbox", { name: "Filter podcasts" });
+    const count = screen.getByText("Podcasts found:").parentElement;
+    expect(count).toHaveTextContent("Podcasts found: 2");
+
+    await user.type(input, " THE JOE ");
+    expect(input).toHaveValue(" THE JOE ");
+    expect(
+      screen.getByRole("link", { name: /The Joe Budden Podcast/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Music Weekly/ }),
+    ).not.toBeInTheDocument();
+    expect(count).toHaveTextContent("Podcasts found: 1");
+
+    await user.clear(input);
+    await user.type(input, "JANE SMITH");
+    expect(
+      screen.getByRole("link", { name: /Music Weekly/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /The Joe Budden Podcast/ }),
+    ).not.toBeInTheDocument();
+    expect(count).toHaveTextContent("Podcasts found: 1");
+
+    await user.clear(input);
+    await user.type(input, "not found");
+    expect(
+      screen.getByText("No podcasts match your filter."),
+    ).toBeInTheDocument();
+    expect(count).toHaveTextContent("Podcasts found: 0");
+
+    await user.clear(input);
+    expect(count).toHaveTextContent("Podcasts found: 2");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
   it("keeps the indicator active while loading and finishes for an empty list", async () => {
     let respond!: (response: Response) => void;
     vi.stubGlobal(

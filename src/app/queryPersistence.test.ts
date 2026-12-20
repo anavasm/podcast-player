@@ -19,6 +19,23 @@ const podcasts = [
     description: null,
   },
 ];
+const podcastLookup = {
+  podcast: {
+    id: "123",
+    title: "Test podcast",
+    author: "Test author",
+    imageUrl: "https://example.com/podcast.png",
+    episodeCount: 12,
+  },
+  episodes: [
+    {
+      id: "456",
+      title: "Test episode",
+      releasedAt: "2026-12-20T12:00:00Z",
+      durationMilliseconds: 1800000,
+    },
+  ],
+};
 
 let originalCache: string | null;
 let queryPersister: Persister;
@@ -239,6 +256,89 @@ describe("query persistence", () => {
       }),
     ).resolves.toEqual(podcasts);
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores a valid podcast detail and its last successful timestamp", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const updatedAt = new Date("2026-12-20T12:00:00Z").getTime();
+    vi.setSystemTime(updatedAt + 1000);
+    const client = createClient();
+    const detailKey = podcastQueryKeys.detail("123");
+    client.setQueryData(detailKey, podcastLookup, { updatedAt });
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    expect(restored.getQueryData(detailKey)).toEqual(podcastLookup);
+    expect(restored.getQueryState(detailKey)?.dataUpdatedAt).toBe(updatedAt);
+  });
+
+  it("discards invalid podcast details but keeps unrelated cached data", async () => {
+    const client = createClient();
+    const wrongPodcastId = podcastQueryKeys.detail("456");
+    client.setQueryData(wrongPodcastId, podcastLookup);
+    client.setQueryData(podcastQueryKeys.detail("123"), {
+      ...podcastLookup,
+      episodes: [{ ...podcastLookup.episodes[0], durationMilliseconds: -1 }],
+    });
+    client.setQueryData(["another-query"], { value: "kept" });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    expect(restored.getQueryData(wrongPodcastId)).toBeUndefined();
+    expect(
+      restored.getQueryData(podcastQueryKeys.detail("123")),
+    ).toBeUndefined();
+    expect(restored.getQueryData(["another-query"])).toEqual({ value: "kept" });
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledWith(
+      "Discarding invalid persisted podcast detail",
+    );
+  });
+
+  it("discards podcast details with an invalid success timestamp", async () => {
+    const client = createClient();
+    const detailKey = podcastQueryKeys.detail("123");
+    client.setQueryData(detailKey, podcastLookup, { updatedAt: -1 });
+    expect(client.getQueryState(detailKey)?.dataUpdatedAt).toBe(-1);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    expect(restored.getQueryData(detailKey)).toBeUndefined();
+    expect(log).toHaveBeenCalledWith(
+      "Discarding invalid persisted podcast detail",
+    );
   });
 
   it("retries failed queries up to three times without recording a success", async () => {

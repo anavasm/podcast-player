@@ -6,5 +6,6 @@ export type NavigationContextType = {
   finishNavigation: (target: string) => void;
 };
 
-export const NavigationContext =
-  createContext<NavigationContextType | null>(null);
+export const NavigationContext = createContext<NavigationContextType | null>(
+  null,
+);

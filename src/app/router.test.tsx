@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -7,6 +8,7 @@ import {
   useNavigationContext,
 } from "../contexts/navigation";
 import { NavigationLink } from "../shared/components/NavigationLink/NavigationLink";
+import { podcastQueryKeys } from "../shared/services/podcastQueryKeys";
 import { AppRouter } from "./router";
 
 function NavigationStatus() {
@@ -17,27 +19,33 @@ function NavigationStatus() {
 
 describe("page navigation", () => {
   it.each([
-    ["/podcast/1", "/", "Podcast List"],
+    ["/podcast/1", "/", "No podcasts found."],
     ["/", "/podcast/1", "Podcast Detail: 1"],
     ["/", "/podcast/1/episode/2", "Episode Detail: 2"],
   ])(
     "finishes navigation from %s to %s",
     async (initial, destination, title) => {
       const user = userEvent.setup();
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+      });
+      queryClient.setQueryData(podcastQueryKeys.list, []);
 
       render(
-        <MemoryRouter initialEntries={[initial]}>
-          <NavigationProvider>
-            <NavigationLink to={destination}>Navigate</NavigationLink>
-            <NavigationStatus />
-            <AppRouter />
-          </NavigationProvider>
-        </MemoryRouter>,
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[initial]}>
+            <NavigationProvider>
+              <NavigationLink to={destination}>Navigate</NavigationLink>
+              <NavigationStatus />
+              <AppRouter />
+            </NavigationProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
       );
 
       await user.click(screen.getByRole("link", { name: "Navigate" }));
 
-      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+      expect(screen.getByText(title)).toBeInTheDocument();
       expect(screen.getByText("Idle")).toBeInTheDocument();
     },
   );

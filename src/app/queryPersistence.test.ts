@@ -1,0 +1,352 @@
+import { QueryClient } from "@tanstack/react-query";
+import {
+  persistQueryClientRestore,
+  persistQueryClientSave,
+  type Persister,
+} from "@tanstack/react-query-persist-client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { podcastQueryKeys } from "../shared/services/podcastQueryKeys";
+import { DAY_MS, queryClient } from "./queryClient";
+import { QUERY_CACHE_VERSION } from "./queryPersister";
+
+const cacheKey = "podcast-query-cache";
+const podcasts = [
+  {
+    id: "123",
+    title: "Test podcast",
+    author: "Test author",
+    imageUrl: null,
+    description: null,
+  },
+];
+
+let originalCache: string | null;
+let queryPersister: Persister;
+const clients: QueryClient[] = [];
+
+function createClient() {
+  const client = new QueryClient({
+    defaultOptions: queryClient.getDefaultOptions(),
+  });
+  clients.push(client);
+  return client;
+}
+
+beforeEach(async () => {
+  vi.resetModules();
+  queryPersister = (await import("./queryPersister")).queryPersister;
+  originalCache = window.localStorage.getItem(cacheKey);
+  window.localStorage.removeItem(cacheKey);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  clients.forEach((client) => client.clear());
+  clients.length = 0;
+  if (originalCache === null) {
+    window.localStorage.removeItem(cacheKey);
+  } else {
+    window.localStorage.setItem(cacheKey, originalCache);
+  }
+});
+
+describe("query persistence", () => {
+  it("throttles consecutive cache writes", async () => {
+    vi.useFakeTimers();
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.list, podcasts);
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    client.setQueryData(podcastQueryKeys.list, [
+      { ...podcasts[0], title: "Updated podcast" },
+    ]);
+    const pending = persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(window.localStorage.getItem(cacheKey)).toContain("Test podcast");
+
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(window.localStorage.getItem(cacheKey)).toContain("Updated podcast");
+  });
+
+  it("reuses fresh data and refreshes it after 24 hours", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const client = createClient();
+    const fetcher = vi.fn().mockResolvedValue(podcasts);
+    const options = { queryKey: podcastQueryKeys.list, queryFn: fetcher };
+    const firstSuccess = Date.now();
+
+    await client.query(options);
+    expect(client.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(
+      firstSuccess,
+    );
+    vi.setSystemTime(firstSuccess + DAY_MS - 1);
+    await client.query(options);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(firstSuccess + DAY_MS + 1);
+    await client.query(options);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(client.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(
+      firstSuccess + DAY_MS + 1,
+    );
+  });
+
+  it("discards expired persisted data", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.list, podcasts);
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    vi.setSystemTime(Date.now() + DAY_MS + 1);
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    expect(restored.getQueryData(podcastQueryKeys.list)).toBeUndefined();
+    expect(window.localStorage.getItem(cacheKey)).toBeNull();
+  });
+
+  it("reuses restored data before 24 hours and refreshes it afterward", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = Date.now();
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.list, podcasts, { updatedAt: now });
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    vi.setSystemTime(now + DAY_MS - 1);
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    const fetcher = vi.fn().mockResolvedValue(podcasts);
+    const options = { queryKey: podcastQueryKeys.list, queryFn: fetcher };
+    await restored.query(options);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(restored.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(
+      now,
+    );
+
+    vi.setSystemTime(now + DAY_MS + 1);
+    await restored.query(options);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(restored.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(
+      now + DAY_MS + 1,
+    );
+  });
+
+  it("discards data from another cache version", async () => {
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.list, podcasts);
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: "older-version",
+    });
+
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    expect(restored.getQueryData(podcastQueryKeys.list)).toBeUndefined();
+    expect(window.localStorage.getItem(cacheKey)).toBeNull();
+  });
+
+  it.each([
+    ["malformed JSON", "{invalid"],
+    [
+      "an invalid snapshot structure",
+      JSON.stringify({
+        timestamp: Date.now(),
+        buster: QUERY_CACHE_VERSION,
+        clientState: {},
+      }),
+    ],
+  ])("discards %s when restoring", async (_scenario, snapshot) => {
+    window.localStorage.setItem(cacheKey, snapshot);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const restored = createClient();
+
+    await expect(
+      persistQueryClientRestore({
+        queryClient: restored,
+        persister: queryPersister,
+        buster: QUERY_CACHE_VERSION,
+        maxAge: DAY_MS,
+      }),
+    ).rejects.toThrow();
+    expect(window.localStorage.getItem(cacheKey)).toBeNull();
+    expect(restored.getQueryData(podcastQueryKeys.list)).toBeUndefined();
+  });
+
+  it("discards persisted podcast data with an invalid model", async () => {
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.list, { invalid: true });
+    client.setQueryData(["another-query"], { value: "kept" });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    expect(restored.getQueryData(podcastQueryKeys.list)).toBeUndefined();
+    expect(restored.getQueryData(["another-query"])).toEqual({ value: "kept" });
+    expect(log).toHaveBeenCalledWith(
+      "Discarding invalid persisted podcast list",
+    );
+    const fetcher = vi.fn().mockResolvedValue(podcasts);
+    await expect(
+      restored.query({
+        queryKey: podcastQueryKeys.list,
+        queryFn: fetcher,
+      }),
+    ).resolves.toEqual(podcasts);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries failed queries up to three times without recording a success", async () => {
+    vi.useFakeTimers();
+    const client = createClient();
+    client.mount();
+    const fetcher = vi.fn().mockRejectedValue(new Error("Network error"));
+    const result = client
+      .query({ queryKey: podcastQueryKeys.list, queryFn: fetcher })
+      .catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await result).toBeInstanceOf(Error);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(client.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(0);
+    client.unmount();
+  });
+
+  it("records the successful time only after a retry succeeds", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    const client = createClient();
+    client.mount();
+    const fetcher = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Network error"))
+      .mockResolvedValueOnce(podcasts);
+    const result = client.query({
+      queryKey: podcastQueryKeys.list,
+      queryFn: fetcher,
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(result).resolves.toEqual(podcasts);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(client.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(
+      Date.now(),
+    );
+    client.unmount();
+  });
+
+  it.each(["getItem", "setItem", "removeItem"] as const)(
+    "logs a localStorage %s failure",
+    async (method) => {
+      const error = new Error("Storage unavailable");
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw error;
+      });
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const client = createClient();
+      client.setQueryData(podcastQueryKeys.list, podcasts);
+
+      if (method === "getItem") {
+        await expect(queryPersister.restoreClient()).rejects.toBe(error);
+      } else if (method === "removeItem") {
+        await expect(async () => queryPersister.removeClient()).rejects.toBe(
+          error,
+        );
+      } else {
+        await persistQueryClientSave({
+          queryClient: client,
+          persister: queryPersister,
+          buster: QUERY_CACHE_VERSION,
+        });
+      }
+
+      expect(log).toHaveBeenCalledWith(expect.any(String), error);
+      expect(client.getQueryData(podcastQueryKeys.list)).toEqual(podcasts);
+    },
+  );
+
+  it("restores the last successful data and timestamp after a failed refresh", async () => {
+    const client = createClient();
+    const updatedAt = Date.now() - 1000;
+    client.setQueryData(podcastQueryKeys.list, podcasts, { updatedAt });
+
+    await expect(
+      client.query({
+        queryKey: podcastQueryKeys.list,
+        queryFn: () => Promise.reject(new Error("Network error")),
+        staleTime: 0,
+        retry: false,
+      }),
+    ).rejects.toThrow("Network error");
+    expect(client.getQueryData(podcastQueryKeys.list)).toEqual(podcasts);
+    expect(client.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(
+      updatedAt,
+    );
+
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+    expect(restored.getQueryData(podcastQueryKeys.list)).toEqual(podcasts);
+    expect(restored.getQueryState(podcastQueryKeys.list)?.dataUpdatedAt).toBe(
+      updatedAt,
+    );
+    expect(restored.getQueryState(podcastQueryKeys.list)?.status).toBe("error");
+  });
+});

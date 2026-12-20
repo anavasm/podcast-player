@@ -20,7 +20,7 @@ function NavigationStatus() {
 describe("page navigation", () => {
   it.each([
     ["/podcast/1", "/", "No podcasts found."],
-    ["/", "/podcast/1", "Podcast Detail: 1"],
+    ["/", "/podcast/1", "Test podcast"],
     ["/", "/podcast/1/episode/2", "Episode Detail: 2"],
   ])(
     "finishes navigation from %s to %s",
@@ -30,6 +30,16 @@ describe("page navigation", () => {
         defaultOptions: { queries: { staleTime: Infinity, retry: false } },
       });
       queryClient.setQueryData(podcastQueryKeys.list, []);
+      queryClient.setQueryData(podcastQueryKeys.detail("1"), {
+        podcast: {
+          id: "1",
+          title: "Test podcast",
+          author: "Test author",
+          imageUrl: null,
+          episodeCount: null,
+        },
+        episodes: [],
+      });
 
       render(
         <QueryClientProvider client={queryClient}>

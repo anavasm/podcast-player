@@ -64,7 +64,23 @@ describe("PodcastListPage", () => {
       ),
     );
     const user = userEvent.setup();
-    const client = createClient();
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: Infinity, staleTime: Infinity },
+      },
+    });
+    for (const id of ["1", "2"]) {
+      client.setQueryData(podcastQueryKeys.detail(id), {
+        podcast: {
+          id,
+          title: `Podcast ${id}`,
+          author: "Test author",
+          imageUrl: null,
+          episodeCount: null,
+        },
+        episodes: [],
+      });
+    }
     render(
       <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={["/podcast/1"]}>
@@ -80,7 +96,9 @@ describe("PodcastListPage", () => {
     await user.click(screen.getByRole("link", { name: "Go to podcasts" }));
     expect(screen.getByText("Navigating...")).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "Other podcast" }));
-    expect(screen.getByText("Podcast Detail: 2")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Podcast 2" }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText("Navigating...")).not.toBeInTheDocument(),
     );
@@ -88,7 +106,9 @@ describe("PodcastListPage", () => {
     await act(async () => {
       respond(new Response(JSON.stringify({ feed: { entry: [] } })));
     });
-    expect(screen.getByText("Podcast Detail: 2")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Podcast 2" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Navigating...")).not.toBeInTheDocument();
   });
 
@@ -224,7 +244,7 @@ describe("PodcastListPage", () => {
     );
   });
 
-  it("keeps the indicator active while the request is paused without data", async () => {
+  it("finishes navigation when the request is paused without data", async () => {
     onlineManager.setOnline(false);
     const fetchMock = vi
       .fn()
@@ -238,7 +258,7 @@ describe("PodcastListPage", () => {
     expect(
       screen.getByText("Waiting for connection to load podcasts..."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Navigating...")).toBeInTheDocument();
+    expect(screen.queryByText("Navigating...")).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
 
     onlineManager.setOnline(true);
@@ -269,7 +289,7 @@ describe("PodcastListPage", () => {
     );
   });
 
-  it("keeps cached podcasts visible if a background refresh fails", async () => {
+  it("keeps cached podcasts visible and warns if a background refresh fails", async () => {
     const client = createClient();
     client.setQueryData(podcastQueryKeys.list, [
       {
@@ -293,11 +313,13 @@ describe("PodcastListPage", () => {
     await user.click(screen.getByRole("link", { name: "Go to podcasts" }));
     await waitFor(() => expect(consoleError).toHaveBeenCalled());
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not update podcasts; showing saved data.",
+    );
     expect(screen.getByRole("link", { name: /Test podcast/ })).toHaveAttribute(
       "href",
       "/podcast/123",
     );
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText("Navigating...")).not.toBeInTheDocument();
   });
 });

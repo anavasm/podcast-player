@@ -33,6 +33,8 @@ const podcastLookup = {
       title: "Test episode",
       releasedAt: "2026-12-20T12:00:00Z",
       durationMilliseconds: 1800000,
+      description: "Test episode description",
+      audioUrl: "https://example.com/episode.mp3",
     },
   ],
 };
@@ -519,6 +521,72 @@ describe("query persistence", () => {
       }),
     ).resolves.toEqual(podcastLookup);
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      "missing description and audio fields",
+      {
+        id: "456",
+        title: "Test episode",
+        releasedAt: "2026-12-20T12:00:00Z",
+        durationMilliseconds: 1800000,
+      },
+    ],
+    [
+      "invalid description",
+      {
+        ...podcastLookup.episodes[0],
+        description: 42,
+      },
+    ],
+    [
+      "missing audio URL",
+      {
+        ...podcastLookup.episodes[0],
+        audioUrl: undefined,
+      },
+    ],
+    [
+      "relative audio URL",
+      {
+        ...podcastLookup.episodes[0],
+        audioUrl: "/episode.mp3",
+      },
+    ],
+    [
+      "unsupported audio URL protocol",
+      {
+        ...podcastLookup.episodes[0],
+        audioUrl: "ftp://example.com/episode.mp3",
+      },
+    ],
+  ])("discards podcast details with %s", async (_name, episode) => {
+    const client = createClient();
+    const detailKey = podcastQueryKeys.detail("123");
+    client.setQueryData(detailKey, {
+      ...podcastLookup,
+      episodes: [episode],
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await persistQueryClientSave({
+      queryClient: client,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+    });
+
+    const restored = createClient();
+    await persistQueryClientRestore({
+      queryClient: restored,
+      persister: queryPersister,
+      buster: QUERY_CACHE_VERSION,
+      maxAge: DAY_MS,
+    });
+
+    expect(restored.getQueryData(detailKey)).toBeUndefined();
+    expect(log).toHaveBeenCalledWith(
+      "Discarding invalid persisted podcast detail",
+    );
   });
 
   it("discards podcast details with an invalid success timestamp", async () => {

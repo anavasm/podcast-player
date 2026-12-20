@@ -20,6 +20,10 @@ function isNonNegativeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && typeof value === "number" && value >= 0;
 }
 
+function isValidSuccessTime(value: unknown, now: number): boolean {
+  return isNonNegativeInteger(value) && value <= now;
+}
+
 // Validate persisted podcast fields before restoring untrusted localStorage data.
 function isValidPodcastList(value: unknown): boolean {
   return (
@@ -80,6 +84,7 @@ function deserializeCache(value: string): PersistedClient {
     throw new Error("Invalid persisted query cache");
   }
 
+  const now = Date.now();
   client.clientState.queries = client.clientState.queries.filter((query) => {
     const queryKey = query?.queryKey;
     if (!Array.isArray(queryKey)) {
@@ -90,7 +95,12 @@ function deserializeCache(value: string): PersistedClient {
       queryKey.length === podcastQueryKeys.list.length &&
       podcastQueryKeys.list.every((part, index) => queryKey[index] === part)
     ) {
-      if (isValidPodcastList(query.state?.data)) return true;
+      if (
+        isValidPodcastList(query.state?.data) &&
+        isValidSuccessTime(query.state?.dataUpdatedAt, now)
+      ) {
+        return true;
+      }
       console.error("Discarding invalid persisted podcast list");
       return false;
     }
@@ -102,7 +112,7 @@ function deserializeCache(value: string): PersistedClient {
         typeof podcastId === "string" &&
         /^[1-9]\d*$/.test(podcastId) &&
         isValidPodcastLookup(query.state?.data, podcastId) &&
-        isNonNegativeInteger(query.state?.dataUpdatedAt)
+        isValidSuccessTime(query.state?.dataUpdatedAt, now)
       ) {
         return true;
       }

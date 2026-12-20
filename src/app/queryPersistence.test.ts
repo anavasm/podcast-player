@@ -282,6 +282,57 @@ describe("query persistence", () => {
     expect(restored.getQueryState(detailKey)?.dataUpdatedAt).toBe(updatedAt);
   });
 
+  it.each(["list", "detail"] as const)(
+    "discards only the %s with a future success time and fetches it again",
+    async (futureQuery) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const now = new Date("2026-01-01T12:00:00Z").getTime();
+      vi.setSystemTime(now);
+      const client = createClient();
+      const listKey = podcastQueryKeys.list;
+      const detailKey = podcastQueryKeys.detail("123");
+      client.setQueryData(listKey, podcasts, {
+        updatedAt: futureQuery === "list" ? now + 1 : now,
+      });
+      client.setQueryData(detailKey, podcastLookup, {
+        updatedAt: futureQuery === "detail" ? now + 1 : now,
+      });
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      await persistQueryClientSave({
+        queryClient: client,
+        persister: queryPersister,
+        buster: QUERY_CACHE_VERSION,
+      });
+
+      const restored = createClient();
+      await persistQueryClientRestore({
+        queryClient: restored,
+        persister: queryPersister,
+        buster: QUERY_CACHE_VERSION,
+        maxAge: DAY_MS,
+      });
+
+      const discardedKey = futureQuery === "list" ? listKey : detailKey;
+      const retainedKey = futureQuery === "list" ? detailKey : listKey;
+      const retainedData = futureQuery === "list" ? podcastLookup : podcasts;
+      const fetchedData = futureQuery === "list" ? podcasts : podcastLookup;
+      expect(restored.getQueryData(discardedKey)).toBeUndefined();
+      expect(restored.getQueryData(retainedKey)).toEqual(retainedData);
+      expect(restored.getQueryState(retainedKey)?.dataUpdatedAt).toBe(now);
+      expect(log).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledWith(
+        `Discarding invalid persisted podcast ${futureQuery}`,
+      );
+
+      const fetcher = vi.fn().mockResolvedValue(fetchedData);
+      await expect(
+        restored.query({ queryKey: discardedKey, queryFn: fetcher }),
+      ).resolves.toEqual(fetchedData);
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(restored.getQueryState(discardedKey)?.dataUpdatedAt).toBe(now);
+    },
+  );
+
   it("restores independent details and refreshes only the expired key", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const firstSuccess = new Date("2026-01-01T00:00:00Z").getTime();

@@ -15,10 +15,12 @@ export function PodcastSidebar({ podcast, description }: Props) {
         <p>Image unavailable</p>
       )}
       <div className={styles.info}>
-        <h1>{podcast.title}</h1>
-        <p>By {podcast.author}</p>
-        <h2>Description</h2>
-        <p>{description?.trim() ? description : "Description unavailable"}</p>
+        <h1 className={styles.title}>{podcast.title}</h1>
+        <p className={styles.author}>By {podcast.author}</p>
+        <h2 className={styles.descriptionTitle}>Description</h2>
+        <p className={styles.description}>
+          {description?.trim() ? description : "Description unavailable"}
+        </p>
       </div>
     </aside>
   );

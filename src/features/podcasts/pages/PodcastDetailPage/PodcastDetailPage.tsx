@@ -2,6 +2,7 @@ import { useIsRestoring } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { useFinishNavigationWhenReady } from "../../../../contexts/navigation";
 import { PodcastSidebar } from "../../components/PodcastSidebar/PodcastSidebar";
+import { EpisodeList } from "../../../episodes/components/EpisodeList/EpisodeList";
 import { useCachedPodcastDescription } from "../../hooks/useCachedPodcastDescription";
 import { usePodcastDetail } from "../../hooks/usePodcastDetail";
 import styles from "./PodcastDetailPage.module.css";
@@ -43,6 +44,11 @@ function PodcastDetailContent({ podcastId }: { podcastId: string }) {
         <PodcastSidebar
           podcast={query.data.podcast}
           description={description}
+        />
+        <EpisodeList
+          podcastId={podcastId}
+          episodeCount={query.data.podcast.episodeCount}
+          episodes={query.data.episodes}
         />
       </div>
     </>

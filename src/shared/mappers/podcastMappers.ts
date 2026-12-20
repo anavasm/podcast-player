@@ -1,4 +1,4 @@
-import type { PodcastSummary } from "../models/podcast";
+import type { PodcastLookup, PodcastSummary } from "../models/podcast";
 
 type JsonObject = Record<string, unknown>;
 
@@ -64,4 +64,94 @@ export function mapPodcastList(input: unknown): PodcastSummary[] {
       description: optionalLabel(entry.summary, `${path}.summary`),
     };
   });
+}
+
+function appleId(value: unknown, path: string): string {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) {
+    return String(value);
+  }
+  if (typeof value === "string" && /^[1-9]\d*$/.test(value)) {
+    return value;
+  }
+  throw new Error(`Invalid Apple response: ${path} must be a positive ID`);
+}
+
+function optionalNonNegativeInteger(
+  value: unknown,
+  path: string,
+): number | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return value;
+  }
+  throw new Error(
+    `Invalid Apple response: ${path} must be a non-negative integer`,
+  );
+}
+
+function optionalLookupText(value: unknown, path: string): string | null {
+  if (value === undefined || value === null || value === "") return null;
+  return text(value, path);
+}
+
+export function mapPodcastLookup(
+  input: unknown,
+  expectedId: string,
+): PodcastLookup {
+  const root = object(input, "root");
+  const results = array(root.results, "results");
+  const count = optionalNonNegativeInteger(root.resultCount, "resultCount");
+  if (count === null || count !== results.length) {
+    throw new Error(
+      "Invalid Apple response: resultCount does not match results",
+    );
+  }
+
+  const items = results.map((item, index) => object(item, `results[${index}]`));
+  const podcasts = items.filter((item) => item.kind === "podcast");
+  if (podcasts.length !== 1) {
+    throw new Error("Apple lookup did not return exactly one podcast");
+  }
+
+  const rawPodcast = podcasts[0];
+  if (!rawPodcast) throw new Error("Apple lookup did not return a podcast");
+  const id = appleId(rawPodcast.trackId, "podcast.trackId");
+  if (id !== expectedId) {
+    throw new Error("Apple lookup returned a different podcast");
+  }
+
+  const podcast = {
+    id,
+    title: text(rawPodcast.trackName, "podcast.trackName"),
+    author: text(rawPodcast.artistName, "podcast.artistName"),
+    imageUrl:
+      optionalLookupText(rawPodcast.artworkUrl600, "podcast.artworkUrl600") ??
+      optionalLookupText(rawPodcast.artworkUrl100, "podcast.artworkUrl100"),
+    episodeCount: optionalNonNegativeInteger(
+      rawPodcast.trackCount,
+      "podcast.trackCount",
+    ),
+  };
+
+  const episodes = items
+    .filter((item) => item.kind === "podcast-episode")
+    .map((item, index) => {
+      const path = `episodes[${index}]`;
+      if (appleId(item.collectionId, `${path}.collectionId`) !== id) {
+        throw new Error(
+          `Invalid Apple response: ${path} belongs to another podcast`,
+        );
+      }
+      return {
+        id: appleId(item.trackId, `${path}.trackId`),
+        title: text(item.trackName, `${path}.trackName`),
+        releasedAt: optionalLookupText(item.releaseDate, `${path}.releaseDate`),
+        durationMilliseconds: optionalNonNegativeInteger(
+          item.trackTimeMillis,
+          `${path}.trackTimeMillis`,
+        ),
+      };
+    });
+
+  return { podcast, episodes };
 }

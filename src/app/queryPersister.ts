@@ -4,18 +4,32 @@ import { podcastQueryKeys } from "../shared/services/podcastQueryKeys";
 
 export const QUERY_CACHE_VERSION = "podcasts-v1";
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+function isOptionalText(value: unknown): value is string | null {
+  return value === null || isText(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && typeof value === "number" && value >= 0;
+}
+
+function isValidSuccessTime(value: unknown, now: number): boolean {
+  return isNonNegativeInteger(value) && value <= now;
+}
+
 // Validate persisted podcast fields before restoring untrusted localStorage data.
 function isValidPodcastList(value: unknown): boolean {
-  const isText = (item: unknown) =>
-    typeof item === "string" && item.trim() !== "";
-  const isOptionalText = (item: unknown) => item === null || isText(item);
-
   return (
     Array.isArray(value) &&
     value.every((item: unknown) => {
-      if (typeof item !== "object" || item === null || Array.isArray(item)) {
-        return false;
-      }
+      if (!isObject(item)) return false;
 
       return (
         "id" in item &&
@@ -33,6 +47,36 @@ function isValidPodcastList(value: unknown): boolean {
   );
 }
 
+function isValidPodcastLookup(value: unknown, expectedId: string): boolean {
+  if (!isObject(value) || !isObject(value.podcast)) return false;
+
+  const { podcast, episodes } = value;
+  return (
+    podcast.id === expectedId &&
+    isText(podcast.id) &&
+    isText(podcast.title) &&
+    isText(podcast.author) &&
+    isOptionalText(podcast.imageUrl) &&
+    (podcast.episodeCount === null ||
+      isNonNegativeInteger(podcast.episodeCount)) &&
+    Array.isArray(episodes) &&
+    episodes.every(
+      (episode: unknown) =>
+        isObject(episode) &&
+        typeof episode.id === "string" &&
+        /^[1-9]\d*$/.test(episode.id) &&
+        isText(episode.title) &&
+        isOptionalText(episode.releasedAt) &&
+        (episode.durationMilliseconds === null ||
+          isNonNegativeInteger(episode.durationMilliseconds)),
+    )
+  );
+}
+
+function isPodcastDetailQuery(queryKey: readonly unknown[]): boolean {
+  return queryKey[0] === podcastQueryKeys.list[0] && queryKey[1] === "detail";
+}
+
 function deserializeCache(value: string): PersistedClient {
   const client: PersistedClient = JSON.parse(value);
 
@@ -40,20 +84,44 @@ function deserializeCache(value: string): PersistedClient {
     throw new Error("Invalid persisted query cache");
   }
 
+  const now = Date.now();
   client.clientState.queries = client.clientState.queries.filter((query) => {
-    if (
-      !Array.isArray(query?.queryKey) ||
-      query.queryKey.length !== podcastQueryKeys.list.length ||
-      !podcastQueryKeys.list.every(
-        (part, index) => query.queryKey[index] === part,
-      )
-    ) {
+    const queryKey = query?.queryKey;
+    if (!Array.isArray(queryKey)) {
       return true;
     }
 
-    if (isValidPodcastList(query.state?.data)) return true;
-    console.error("Discarding invalid persisted podcast list");
-    return false;
+    if (
+      queryKey.length === podcastQueryKeys.list.length &&
+      podcastQueryKeys.list.every((part, index) => queryKey[index] === part)
+    ) {
+      if (
+        isValidPodcastList(query.state?.data) &&
+        isValidSuccessTime(query.state?.dataUpdatedAt, now)
+      ) {
+        return true;
+      }
+      console.error("Discarding invalid persisted podcast list");
+      return false;
+    }
+
+    if (isPodcastDetailQuery(queryKey)) {
+      const podcastId = queryKey[2];
+      if (
+        queryKey.length === 3 &&
+        typeof podcastId === "string" &&
+        /^[1-9]\d*$/.test(podcastId) &&
+        isValidPodcastLookup(query.state?.data, podcastId) &&
+        isValidSuccessTime(query.state?.dataUpdatedAt, now)
+      ) {
+        return true;
+      }
+
+      console.error("Discarding invalid persisted podcast detail");
+      return false;
+    }
+
+    return true;
   });
 
   return client;

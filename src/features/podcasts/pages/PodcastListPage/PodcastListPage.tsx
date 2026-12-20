@@ -11,7 +11,9 @@ export function PodcastListPage() {
   const query = usePodcasts();
   const isRestoring = useIsRestoring();
 
-  const isReady = !isRestoring && (query.data !== undefined || query.isError);
+  const isReady =
+    !isRestoring &&
+    (query.data !== undefined || query.isError || query.isPaused);
 
   useFinishNavigationWhenReady(isReady);
 
@@ -21,7 +23,17 @@ export function PodcastListPage() {
     }
 
     if (query.data !== undefined) {
-      if (query.data.length === 0) return <p>No podcasts found.</p>;
+      const updateWarning = query.isError ? (
+        <p role="alert">Could not update podcasts; showing saved data.</p>
+      ) : null;
+      if (query.data.length === 0) {
+        return (
+          <>
+            {updateWarning}
+            <p>No podcasts found.</p>
+          </>
+        );
+      }
 
       const normalizedFilter = filter.trim().toLowerCase();
       const podcasts = query.data.filter((podcast) =>
@@ -29,8 +41,10 @@ export function PodcastListPage() {
           value.toLowerCase().includes(normalizedFilter),
         ),
       );
+
       return (
         <>
+          {updateWarning}
           <PodcastFilter
             onChange={setFilter}
             value={filter}
@@ -52,6 +66,7 @@ export function PodcastListPage() {
     }
 
     if (query.isError) return <p role="alert">Could not load podcasts.</p>;
+
     if (query.isPaused) {
       return <p role="status">Waiting for connection to load podcasts...</p>;
     }

@@ -25,10 +25,10 @@ La configuración acordada es:
 - Ajustar `gcTime` al menos al valor de `maxAge` de persistencia y comprobar la restauración. `maxAge` afecta a la antigüedad de la caché persistida en conjunto; no sustituye la caducidad individual de cada consulta.
 - Configurar explícitamente hasta tres reintentos tras el intento inicial, con las esperas predeterminadas de TanStack Query: aproximadamente 1, 2 y 4 segundos. La política reintenta los errores lanzados por la consulta, también los HTTP permanentes si se convierten en error; hay que comprobar `response.ok` para que `fetch` trate una respuesta HTTP no satisfactoria como fallo. No tratar los errores como respuestas correctas ni renovar la fecha de éxito tras un fallo.
 - Conservar la última respuesta válida si falla una actualización, también tras restaurar la caché. Para ello se persisten las consultas con datos disponibles, incluso si su estado es de error, sin modificar la fecha del último éxito.
-- Versionar la caché persistida y validar los datos al restaurarlos. Actualmente se valida el modelo del listado: si es inválido, se descarta solo esa consulta y se conserva el resto. Los futuros detalles necesitarán su propia validación.
+- Versionar la caché persistida y validar los modelos del listado y de cada detalle al restaurarlos, incluyendo la coincidencia del ID de detalle con su clave y una fecha de éxito no negativa ni futura. Si una consulta es inválida se registra y descarta, conservando el resto.
 - Mantener los datos remotos en TanStack Query sin duplicarlos en Context API. El estado de navegación se aborda por separado en el ADR 0001.
 
-La persistencia del listado ya está implementada. La consulta, la clave y la validación para el detalle de cada podcast quedan pendientes.
+La persistencia, las claves y la validación del listado y del detalle de cada podcast están implementadas.
 
 ## Alternativas consideradas
 
@@ -53,14 +53,15 @@ La persistencia del listado ya está implementada. La consulta, la clave y la va
 - El almacenamiento subyacente de `localStorage` es síncrono, aunque se utilice el adaptador asíncrono oficial. El tamaño de las respuestas y la frecuencia de escritura deben comprobarse.
 - La sincronización entre pestañas, las escrituras pendientes al cerrar rápidamente y la ausencia de solicitudes duplicadas entre pestañas no se dan por garantizadas; se comprobarán y documentarán sus límites.
 - Las 24 horas desde una respuesta correcta son una interpretación acordada del enunciado, no una aclaración oficial.
+- Si el reloj del dispositivo retrocede, una fecha de éxito puede parecer futura y provocar que se descarte esa consulta al restaurar; sin conexión no estarán disponibles esos datos descartados. Esta validación no se aplica al `timestamp` general de la instantánea.
 
 ## Verificación
 
-Las pruebas actuales cubren la reutilización y caducidad del listado en memoria y tras la restauración, los reintentos, la conservación del último éxito tras un fallo y la espera a que termine la restauración. También cubren versiones incompatibles, datos persistidos inválidos y errores simulados de lectura, escritura y borrado en `localStorage`.
+Las pruebas automatizadas cubren la reutilización y caducidad del listado y detalles independientes, también tras restaurar un cliente nuevo; los reintentos y la conservación del último éxito tras un fallo; y la espera a que termine la restauración. También cubren versiones incompatibles, datos o fechas persistidas inválidas y errores simulados de lectura, escritura y borrado en `localStorage`.
 
 Queda pendiente comprobar:
 
-- La reutilización y caducidad de cada detalle, también tras recargar, y la independencia entre recursos.
+- La reutilización y caducidad de cada detalle tras recargas reales en el navegador y la independencia entre recursos con respuestas de Apple.
 - El comportamiento al cerrar o recargar rápidamente y entre pestañas.
 - El volumen real y los límites de almacenamiento en el navegador.
 

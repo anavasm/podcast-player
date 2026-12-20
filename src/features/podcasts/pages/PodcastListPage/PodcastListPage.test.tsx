@@ -4,11 +4,12 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigationProvider } from "../../../../contexts/navigation";
+import { AppRouter } from "../../../../app/router";
 import { NavigationIndicator } from "../../../../shared/components/NavigationIndicator/NavigationIndicator";
 import { NavigationLink } from "../../../../shared/components/NavigationLink/NavigationLink";
 import { podcastQueryKeys } from "../../../../shared/services/podcastQueryKeys";
@@ -31,6 +32,10 @@ function app(client: QueryClient, isRestoring = false) {
             <Routes>
               <Route path="/other" element={<p>Other page</p>} />
               <Route path="/" element={<PodcastListPage />} />
+              <Route
+                path="/podcast/:podcastId"
+                element={<p>Podcast detail</p>}
+              />
             </Routes>
           </NavigationProvider>
         </MemoryRouter>
@@ -47,6 +52,73 @@ afterEach(() => {
 });
 
 describe("PodcastListPage", () => {
+  it("does not return to the list when its response arrives after navigating away", async () => {
+    let respond!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            respond = resolve;
+          }),
+      ),
+    );
+    const user = userEvent.setup();
+    const client = createClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/podcast/1"]}>
+          <NavigationProvider>
+            <NavigationLink to="/">Go to podcasts</NavigationLink>
+            <NavigationLink to="/podcast/2">Other podcast</NavigationLink>
+            <AppRouter />
+          </NavigationProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole("link", { name: "Go to podcasts" }));
+    expect(screen.getByText("Navigating...")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Other podcast" }));
+    expect(screen.getByText("Podcast Detail: 2")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText("Navigating...")).not.toBeInTheDocument(),
+    );
+
+    await act(async () => {
+      respond(new Response(JSON.stringify({ feed: { entry: [] } })));
+    });
+    expect(screen.getByText("Podcast Detail: 2")).toBeInTheDocument();
+    expect(screen.queryByText("Navigating...")).not.toBeInTheDocument();
+  });
+
+  it("supports keyboard navigation from the filter to a podcast detail", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData(podcastQueryKeys.list, [
+      {
+        id: "123",
+        title: "Test podcast",
+        author: "Test author",
+        imageUrl: null,
+        description: null,
+      },
+    ]);
+    const user = userEvent.setup();
+    render(app(client));
+
+    await user.click(screen.getByRole("link", { name: "Go to podcasts" }));
+    await user.tab();
+    expect(
+      screen.getByRole("searchbox", { name: "Filter podcasts" }),
+    ).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("link", { name: /Test podcast/ })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("Podcast detail")).toBeInTheDocument();
+  });
+
   it("filters by title or author and updates the result count", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },

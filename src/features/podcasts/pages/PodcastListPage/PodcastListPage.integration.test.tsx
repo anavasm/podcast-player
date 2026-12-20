@@ -1,5 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  PersistQueryClientProvider,
+  type PersistedClient,
+} from "@tanstack/react-query-persist-client";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router";
@@ -91,6 +95,43 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe("podcast list integration", () => {
+  it("waits for persistence restoration before requesting podcasts", async () => {
+    let finishRestore!: (value: PersistedClient | undefined) => void;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const persister = {
+      persistClient: vi.fn(),
+      restoreClient: () =>
+        new Promise<PersistedClient | undefined>((resolve) => {
+          finishRestore = resolve;
+        }),
+      removeClient: vi.fn(),
+    };
+
+    render(
+      <PersistQueryClientProvider
+        client={client}
+        persistOptions={{ persister }}
+      >
+        <MemoryRouter>
+          <NavigationProvider>
+            <PodcastListPage />
+          </NavigationProvider>
+        </MemoryRouter>
+      </PersistQueryClientProvider>,
+    );
+
+    expect(screen.getByText("Loading podcasts...")).toBeInTheDocument();
+    expect(requests).not.toHaveBeenCalled();
+    await act(async () => finishRestore(undefined));
+    expect(
+      await screen.findByRole("link", { name: /Example podcast/ }),
+    ).toBeInTheDocument();
+    expect(requests).toHaveBeenCalledTimes(1);
+    client.clear();
+  });
+
   it("renders a podcast from the Apple response", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },

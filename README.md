@@ -66,6 +66,8 @@ El contexto conserva el destino pendiente y expone el estado de navegación. Las
 - **Componentes y estilos propios:** el layout, la cabecera y el indicador utilizan CSS Modules, complementados por estilos y variables globales. La animación del indicador respeta la preferencia de movimiento reducido.
 - **TypeScript estricto y pruebas con Vitest:** TypeScript está configurado en modo estricto; Vitest usa `jsdom` y Testing Library para probar componentes y navegación.
 
+La caché persistida conserva los datos disponibles incluso si falla una actualización, sin renovar la fecha del último éxito. Al restaurar se valida el modelo de la lista de podcasts: si es inválido, se descarta esa consulta y se conserva el resto.
+
 ### Limitaciones conocidas del indicador
 
 - Las páginas marcan la navegación como terminada inmediatamente. Al incorporar las API, la condición deberá reflejar el estado de carga y error de los datos de la ruta actual; hasta entonces el indicador puede no llegar a apreciarse.

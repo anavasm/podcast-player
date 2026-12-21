@@ -1,0 +1,29 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+
+.episodeDetail {
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+
+.episodeDetail h1 {
+  line-height: 1.3;
+}
+
+.description {
+  font-style: italic;
+  line-height: 1.4;
+}
+
+@media (max-width: 767px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

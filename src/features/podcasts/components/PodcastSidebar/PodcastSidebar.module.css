@@ -18,6 +18,20 @@
   border-top: 1px solid var(--color-border);
 }
 
+.imageLink {
+  display: block;
+}
+
+.imagePlaceholder {
+  display: block;
+  margin-bottom: var(--space-4);
+  text-align: center;
+}
+
+.info a {
+  color: inherit;
+}
+
 .title {
   margin: var(--space-4) 0 var(--space-1);
   font-size: 1.25rem;

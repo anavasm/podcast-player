@@ -120,6 +120,8 @@ describe("mapPodcastLookup", () => {
     trackName: "Episode",
     releaseDate: "2026-12-20T12:00:00Z",
     trackTimeMillis: 1800000,
+    description: "An episode description.",
+    episodeUrl: "https://example.com/episode.mp3",
   };
 
   it("maps the podcast and its episodes", () => {
@@ -139,6 +141,8 @@ describe("mapPodcastLookup", () => {
           title: "Episode",
           releasedAt: "2026-12-20T12:00:00Z",
           durationMilliseconds: 1800000,
+          description: "An episode description.",
+          audioUrl: "https://example.com/episode.mp3",
         },
       ],
     });
@@ -186,8 +190,28 @@ describe("mapPodcastLookup", () => {
         title: "Episode",
         releasedAt: null,
         durationMilliseconds: null,
+        description: null,
+        audioUrl: null,
       },
     ]);
+  });
+
+  it("normalizes HTTP episode URLs and converts whitespace descriptions to null", () => {
+    const responseEpisode = {
+      ...episode,
+      description: "   ",
+      episodeUrl: "http://example.com/episode.mp3",
+    };
+
+    expect(
+      mapPodcastLookup(
+        { resultCount: 2, results: [podcast, responseEpisode] },
+        "123",
+      ).episodes[0],
+    ).toMatchObject({
+      description: null,
+      audioUrl: "http://example.com/episode.mp3",
+    });
   });
 
   it.each([
@@ -220,6 +244,13 @@ describe("mapPodcastLookup", () => {
     [{ ...episode, trackId: undefined }, "episodes[0].trackId"],
     [{ ...episode, collectionId: 789 }, "belongs to another podcast"],
     [{ ...episode, trackTimeMillis: 1.5 }, "episodes[0].trackTimeMillis"],
+    [{ ...episode, description: 42 }, "episodes[0].description"],
+    [{ ...episode, episodeUrl: 42 }, "episodes[0].episodeUrl"],
+    [{ ...episode, episodeUrl: "/episode.mp3" }, "absolute URL"],
+    [
+      { ...episode, episodeUrl: "ftp://example.com/episode.mp3" },
+      "HTTP or HTTPS",
+    ],
   ])("rejects an invalid episode field", (invalidEpisode, reason) => {
     expect(() =>
       mapPodcastLookup(

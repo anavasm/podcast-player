@@ -16,6 +16,22 @@ function isOptionalText(value: unknown): value is string | null {
   return value === null || isText(value);
 }
 
+function isOptionalString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isOptionalHttpUrl(value: unknown): value is string | null {
+  if (value === null) return true;
+  if (typeof value !== "string") return false;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function isNonNegativeInteger(value: unknown): value is number {
   return Number.isSafeInteger(value) && typeof value === "number" && value >= 0;
 }
@@ -68,7 +84,11 @@ function isValidPodcastLookup(value: unknown, expectedId: string): boolean {
         isText(episode.title) &&
         isOptionalText(episode.releasedAt) &&
         (episode.durationMilliseconds === null ||
-          isNonNegativeInteger(episode.durationMilliseconds)),
+          isNonNegativeInteger(episode.durationMilliseconds)) &&
+        "description" in episode &&
+        isOptionalString(episode.description) &&
+        "audioUrl" in episode &&
+        isOptionalHttpUrl(episode.audioUrl),
     )
   );
 }

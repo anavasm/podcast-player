@@ -37,6 +37,12 @@ Comandos principales:
 
 También están disponibles `npm run typecheck`, `npm run format` y `npm run format:check`.
 
+## Indexación y SEO
+
+Al ser una prueba técnica, la aplicación incluye `noindex` para solicitar a los buscadores que no la indexen. `robots.txt` permite el rastreo para que puedan leer esa directiva. Esto no restringe el acceso ni obliga a los robots que no la respeten; la puntuación SEO de Lighthouse puede ser menor intencionadamente.
+
+Para un producto que deba aparecer en buscadores, habría que retirar `noindex` y valorar metadatos específicos por ruta y renderizado de contenido en el servidor o pre-renderizado, ya que el contenido actual se genera en el cliente.
+
 ## Arquitectura
 
 Las respuestas externas se validan y transforman antes de llegar a las vistas. TanStack Query gestiona las consultas y persiste la caché en `localStorage` ([decisión y reglas de caducidad](docs/adr/0002-persistencia-cache-podcasts.md)).

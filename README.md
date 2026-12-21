@@ -2,6 +2,10 @@
 
 Aplicación de podcasts musicales construida como prueba técnica. Permite explorar y filtrar podcasts, consultar sus episodios y reproducirlos cuando hay audio disponible.
 
+## Aplicación desplegada
+
+La aplicación está disponible en [Netlify](https://podcast-player-alvaro.netlify.app/).
+
 ## Funcionalidades
 
 - Listado de podcasts de Apple, con filtro por título o autor.

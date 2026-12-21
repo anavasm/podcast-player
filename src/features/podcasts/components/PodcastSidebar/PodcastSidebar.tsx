@@ -19,6 +19,7 @@ export function PodcastSidebar({
   ) : (
     <p className={styles.imagePlaceholder}>Image unavailable</p>
   );
+  const Title = linkToPodcast ? "h2" : "h1";
 
   return (
     <aside className={styles.sidebar} aria-label="Podcast information">
@@ -34,7 +35,7 @@ export function PodcastSidebar({
         image
       )}
       <div className={styles.info}>
-        <h1 className={styles.title}>
+        <Title className={styles.title}>
           {linkToPodcast ? (
             <NavigationLink className={styles.link} to={podcastUrl}>
               {podcast.title}
@@ -42,7 +43,7 @@ export function PodcastSidebar({
           ) : (
             podcast.title
           )}
-        </h1>
+        </Title>
         <p className={styles.author}>
           {linkToPodcast ? (
             <NavigationLink className={styles.link} to={podcastUrl}>
@@ -52,7 +53,7 @@ export function PodcastSidebar({
             <>By {podcast.author}</>
           )}
         </p>
-        <h2 className={styles.descriptionTitle}>Description</h2>
+        <h2 className={styles.descriptionTitle}>Description:</h2>
         <p className={styles.description}>
           {description?.trim() ? description : "Description unavailable"}
         </p>

@@ -107,7 +107,10 @@ function EpisodeDetailView({
       <div className={styles.episodeDetail}>
         <h1>{episode.title}</h1>
         {cleanDescription.trim() ? (
-          <div dangerouslySetInnerHTML={{ __html: cleanDescription }} />
+          <div
+            className={styles.description}
+            dangerouslySetInnerHTML={{ __html: cleanDescription }}
+          />
         ) : (
           <p>No description available.</p>
         )}

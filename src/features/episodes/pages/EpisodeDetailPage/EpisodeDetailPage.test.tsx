@@ -94,6 +94,12 @@ describe("EpisodeDetailPage", () => {
       name: "Podcast information",
     });
     expect(within(sidebar).getByText("Test description")).toBeVisible();
+    expect(
+      within(sidebar).getByRole("heading", {
+        name: "Test podcast",
+        level: 2,
+      }),
+    ).toBeVisible();
     expect(screen.getByRole("heading", { name: "Test episode" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "First episode" })).toBeNull();
     expect(screen.getByLabelText("Audio for Test episode")).toHaveAttribute(

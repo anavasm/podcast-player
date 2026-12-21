@@ -64,6 +64,9 @@ describe("PodcastSidebar", () => {
       const user = userEvent.setup();
       renderSidebar(true);
 
+      expect(
+        screen.getByRole("heading", { name: "Test podcast", level: 2 }),
+      ).toBeVisible();
       const link = screen.getByRole("link", { name: linkName });
       expect(link).toHaveAttribute("href", "/podcast/123");
       await user.click(link);

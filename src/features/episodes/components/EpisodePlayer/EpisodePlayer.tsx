@@ -18,7 +18,7 @@ function AudioControl({ audioUrl, title }: Props & { audioUrl: string }) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <>
+    <div className={styles.playerSection}>
       <audio
         controls
         className={styles.player}
@@ -36,6 +36,6 @@ function AudioControl({ audioUrl, title }: Props & { audioUrl: string }) {
         Your browser does not support the audio element.
       </audio>
       {failed && <p role="alert">Failed to load audio.</p>}
-    </>
+    </div>
   );
 }

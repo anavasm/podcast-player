@@ -9,10 +9,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigationProvider } from "../../../../contexts/navigation";
+import type { PodcastLookup } from "../../../../shared/models/podcast";
 import { podcastQueryKeys } from "../../../../shared/services/podcastQueryKeys";
 import { EpisodeDetailPage } from "./EpisodeDetailPage";
 
-const lookup = {
+const lookup: PodcastLookup = {
   podcast: {
     id: "123",
     title: "Test podcast",
@@ -20,7 +21,24 @@ const lookup = {
     imageUrl: "https://example.com/image.jpg",
     episodeCount: 1,
   },
-  episodes: [],
+  episodes: [
+    {
+      id: "123",
+      title: "First episode",
+      releasedAt: null,
+      durationMilliseconds: null,
+      description: "Not the requested episode",
+      audioUrl: "https://example.com/first-episode.mp3",
+    },
+    {
+      id: "456",
+      title: "Test episode",
+      releasedAt: "2026-12-20T12:00:00Z",
+      durationMilliseconds: 1800000,
+      description: "Test episode description",
+      audioUrl: "https://example.com/episode.mp3",
+    },
+  ],
 };
 
 function createClient() {
@@ -29,11 +47,15 @@ function createClient() {
   });
 }
 
-function renderPage(client: QueryClient, isRestoring = false) {
+function renderPage(
+  client: QueryClient,
+  isRestoring = false,
+  initialPath = "/podcast/123/episode/456",
+) {
   return render(
     <QueryClientProvider client={client}>
       <IsRestoringProvider value={isRestoring}>
-        <MemoryRouter initialEntries={["/podcast/123/episode/456"]}>
+        <MemoryRouter initialEntries={[initialPath]}>
           <NavigationProvider>
             <Routes>
               <Route
@@ -72,7 +94,12 @@ describe("EpisodeDetailPage", () => {
       name: "Podcast information",
     });
     expect(within(sidebar).getByText("Test description")).toBeVisible();
-    expect(screen.getByText("Episode Detail: 456")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Test episode" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "First episode" })).toBeNull();
+    expect(screen.getByLabelText("Audio for Test episode")).toHaveAttribute(
+      "src",
+      "https://example.com/episode.mp3",
+    );
     expect(fetchMock).not.toHaveBeenCalled();
 
     const title = within(sidebar).getByRole("link", { name: "Test podcast" });
@@ -85,7 +112,7 @@ describe("EpisodeDetailPage", () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
-          resultCount: 1,
+          resultCount: 2,
           results: [
             {
               kind: "podcast",
@@ -94,6 +121,14 @@ describe("EpisodeDetailPage", () => {
               artistName: "Test author",
               artworkUrl600: "https://example.com/image.jpg",
               trackCount: 1,
+            },
+            {
+              kind: "podcast-episode",
+              collectionId: 123,
+              trackId: 456,
+              trackName: "Direct episode",
+              description: "Direct episode description",
+              episodeUrl: "https://example.com/direct-episode.mp3",
             },
           ],
         }),
@@ -104,6 +139,13 @@ describe("EpisodeDetailPage", () => {
     renderPage(createClient());
 
     expect(await screen.findByText("Description unavailable")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Direct episode" }),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Audio for Direct episode")).toHaveAttribute(
+      "src",
+      "https://example.com/direct-episode.mp3",
+    );
     expect(screen.getByRole("link", { name: "Test podcast" })).toHaveAttribute(
       "href",
       "/podcast/123",
@@ -123,6 +165,71 @@ describe("EpisodeDetailPage", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("Loading podcast...");
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sanitizes episode markup but preserves allowed formatting and safe links", () => {
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.detail("123"), {
+      ...lookup,
+      episodes: [
+        {
+          ...lookup.episodes[1],
+          description:
+            '<p onclick="alert(1)">Hello <strong>world</strong> <a href="https://example.com" title="More" target="_blank" data-test="x" aria-label="extra">safe link</a> <a href="&#x6a;avascript:alert(1)">unsafe link</a></p><img src=x onerror="alert(1)"><script>alert(1)</script>',
+        },
+      ],
+    });
+    const { container } = renderPage(client);
+
+    expect(screen.getByText("world").tagName).toBe("STRONG");
+    const safeLink = screen.getByRole("link", { name: "safe link" });
+    expect(safeLink).toHaveAttribute("href", "https://example.com");
+    expect(safeLink).toHaveAttribute("title", "More");
+    expect(safeLink).not.toHaveAttribute("target");
+    expect(safeLink).not.toHaveAttribute("data-test");
+    expect(safeLink).not.toHaveAttribute("aria-label");
+    expect(screen.getByText("unsafe link")).not.toHaveAttribute("href");
+    expect(container.querySelector("script, [onclick], [onerror]")).toBeNull();
+    expect(
+      safeLink.closest("p")?.parentElement?.querySelector("img"),
+    ).toBeNull();
+  });
+
+  it("shows a fallback when the episode description and audio are unavailable", () => {
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.detail("123"), {
+      ...lookup,
+      episodes: [
+        {
+          ...lookup.episodes[1],
+          description: null,
+          audioUrl: null,
+        },
+      ],
+    });
+    renderPage(client);
+
+    expect(screen.getByText("No description available.")).toBeVisible();
+    expect(screen.getByText("Audio unavailable")).toBeVisible();
+    expect(screen.queryByLabelText("Audio for Test episode")).toBeNull();
+  });
+
+  it("shows an unavailable state if the requested episode is not in the lookup", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createClient();
+    client.setQueryData(podcastQueryKeys.detail("123"), {
+      ...lookup,
+      episodes: [],
+    });
+    renderPage(client, false, "/podcast/123/episode/999");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Episode not found.");
+    expect(screen.getByRole("link", { name: "Test podcast" })).toHaveAttribute(
+      "href",
+      "/podcast/123",
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

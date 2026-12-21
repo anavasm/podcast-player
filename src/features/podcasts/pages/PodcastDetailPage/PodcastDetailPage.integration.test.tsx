@@ -53,6 +53,8 @@ const detail = {
     title: `Episode ${index + 1}`,
     releasedAt: "2026-01-02T00:00:00Z",
     durationMilliseconds: 3459000,
+    description: `Description for episode ${index + 1}`,
+    audioUrl: `https://example.com/episode-${index + 1}.mp3`,
   })),
 };
 let originalCache: string | null;
@@ -140,6 +142,21 @@ describe("podcast detail integration", () => {
     );
     expect(screen.queryByText("Episode 21")).not.toBeInTheDocument();
 
+    await user.click(screen.getByRole("link", { name: "Episode 1" }));
+    expect(
+      await screen.findByRole("heading", { name: "Episode 1", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Description for episode 1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Audio for Episode 1")).toHaveAttribute(
+      "src",
+      "https://example.com/episode-1.mp3",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(
+      await screen.findByRole("heading", { name: "First podcast" }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(
       await screen.findByRole("link", { name: /Other podcast/ }),
@@ -287,7 +304,7 @@ describe("podcast detail integration", () => {
       buster: QUERY_CACHE_VERSION,
       maxAge: DAY_MS,
     });
-    renderApp(restored);
+    renderApp(restored, "/podcast/123/episode/1001");
 
     expect(
       await screen.findByText("<b>First description</b>"),
@@ -295,6 +312,14 @@ describe("podcast detail integration", () => {
     expect(
       screen.getByRole("heading", { name: "First podcast" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Episode 2", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Description for episode 2")).toBeInTheDocument();
+    expect(screen.getByLabelText("Audio for Episode 2")).toHaveAttribute(
+      "src",
+      "https://example.com/episode-2.mp3",
+    );
     expect(fetchMock).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(restored.getQueryData(podcastQueryKeys.detail("123"))).toEqual(

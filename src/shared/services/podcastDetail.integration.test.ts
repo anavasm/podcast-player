@@ -29,6 +29,7 @@ const lookup = {
       trackId: 456,
       trackName: "Example episode",
       description: "Episode description",
+      episodeUrl: "https://example.com/episode.mp3",
     },
   ],
 };
@@ -42,7 +43,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe("fetchPodcastDetail", () => {
-  it("requests and maps the lookup without mixing in episode descriptions", async () => {
+  it("requests and maps the podcast and episode lookup fields", async () => {
     const requests: URL[] = [];
     server.use(
       http.get(lookupUrl, ({ request }) => {
@@ -65,6 +66,8 @@ describe("fetchPodcastDetail", () => {
           title: "Example episode",
           releasedAt: null,
           durationMilliseconds: null,
+          description: "Episode description",
+          audioUrl: "https://example.com/episode.mp3",
         },
       ],
     });

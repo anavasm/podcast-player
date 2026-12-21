@@ -21,7 +21,7 @@ describe("page navigation", () => {
   it.each([
     ["/podcast/1", "/", "No podcasts found."],
     ["/", "/podcast/1", "Test podcast"],
-    ["/", "/podcast/1/episode/2", "Episode Detail: 2"],
+    ["/", "/podcast/1/episode/2", "Test episode"],
   ])(
     "finishes navigation from %s to %s",
     async (initial, destination, title) => {
@@ -38,7 +38,16 @@ describe("page navigation", () => {
           imageUrl: null,
           episodeCount: null,
         },
-        episodes: [],
+        episodes: [
+          {
+            id: "2",
+            title: "Test episode",
+            releasedAt: null,
+            durationMilliseconds: null,
+            description: null,
+            audioUrl: null,
+          },
+        ],
       });
 
       render(

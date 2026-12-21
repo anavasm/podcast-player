@@ -59,9 +59,11 @@ La persistencia, las claves y la validación del listado y del detalle de cada p
 
 Las pruebas automatizadas cubren la reutilización y caducidad del listado y detalles independientes, también tras restaurar un cliente nuevo; los reintentos y la conservación del último éxito tras un fallo; y la espera a que termine la restauración. También cubren versiones incompatibles, datos o fechas persistidas inválidas y errores simulados de lectura, escritura y borrado en `localStorage`.
 
+La comprobación manual en desarrollo y `vite preview` confirmó que, tras cargar los datos de un podcast, recargar la ruta de episodio no genera solicitudes adicionales y que la navegación entre episodio y podcast funciona sin conexión cuando hay caché disponible. Esta comprobación puntual no mide la caducidad exacta de 24 horas ni la independencia temporal entre varios detalles.
+
 Queda pendiente comprobar:
 
-- La reutilización y caducidad de cada detalle tras recargas reales en el navegador y la independencia entre recursos con respuestas de Apple.
+- La caducidad de 24 horas de cada recurso y la independencia de varios detalles mediante mediciones controladas con respuestas de Apple.
 - El comportamiento al cerrar o recargar rápidamente y entre pestañas.
 - El volumen real y los límites de almacenamiento en el navegador.
 

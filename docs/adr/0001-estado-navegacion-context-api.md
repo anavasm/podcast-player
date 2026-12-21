@@ -26,7 +26,7 @@ El contexto coordina la navegación señalada por los componentes conectados a �
 - `NavigationLink` inicia el seguimiento de un destino del mismo origen diferente de la ubicación actual. No lo inicia para clics cancelados, modificados, con un botón distinto del principal o dirigidos a otro contexto de navegación mediante `target`.
 - El proveedor escucha `popstate` y registra como destino pendiente la ubicación del navegador.
 - `useFinishNavigationWhenReady` solicita la finalización para la ubicación actual cuando recibe `true`. El proveedor solo la finaliza si esa ubicación coincide con el destino pendiente.
-- El listado y el detalle de podcast comunican que están listos cuando termina la restauración y disponen de datos, de un error final o de una consulta pausada. La página provisional de episodio pasa `true` hasta que incorpore sus propias consultas. No se introduce un retardo artificial, por lo que una transición rápida puede terminar sin que el indicador llegue a pintarse.
+- El listado, el detalle de podcast y el detalle de episodio comunican que están listos cuando termina la restauración y disponen de datos, de un error final o de una consulta pausada. El detalle de episodio comparte la consulta del podcast y selecciona de sus resultados el episodio solicitado. No se introduce un retardo artificial, por lo que una transición rápida puede terminar sin que el indicador llegue a pintarse.
 
 `BrowserRouter` no proporciona al contexto automáticamente el inicio y el fin de todas las transiciones: el seguimiento depende de estas señales explícitas. El indicador utiliza `isNavigating` y expone un mensaje visualmente oculto mediante una región de estado.
 

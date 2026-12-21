@@ -38,7 +38,8 @@ Si una comprobación futura detecta que el acceso directo deja de funcionar por 
 
 - Se elimina una dependencia de ejecución mientras Apple mantenga la política observada. CORS depende de la respuesta remota y debe verificarse de nuevo si cambia.
 - Las pruebas automatizadas usan respuestas simuladas para el servicio; no demuestran el comportamiento CORS real.
-- Queda pendiente verificar listado y detalle desde el origen real de la aplicación, tanto en desarrollo como en `preview` o en el despliegue que corresponda.
+- La aplicación se comprobó manualmente con datos reales de Apple en desarrollo y en `vite preview`, incluyendo el acceso directo a una ruta profunda de episodio. Esto valida ese recorrido en los dos servidores locales probados, pero no garantiza el comportamiento futuro de Apple ni el de otros orígenes.
+- Queda pendiente verificar el rewrite de rutas y las peticiones desde el dominio del despliegue real.
 - Mantener en el README las pruebas realizadas y la alternativa de AllOrigins.
 
 ## Referencias

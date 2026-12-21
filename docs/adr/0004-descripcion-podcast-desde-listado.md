@@ -16,7 +16,7 @@ Un ejemplo revisado fue `Switched on Pop` (`934552872`): su lookup incluía el p
 
 ## Decisión
 
-Para mostrar la descripción del podcast, **reutilizar únicamente el listado ya disponible en la caché de TanStack Query** y buscar el podcast por su ID. Si existe una descripción no vacía, mostrarla como texto; si no, mostrar «Description unavailable». La regla está implementada en la vista de detalle de podcast; se aplicará también a la vista de episodio cuando se implemente.
+Para mostrar la descripción del podcast, **reutilizar únicamente el listado ya disponible en la caché de TanStack Query** y buscar el podcast por su ID. Si existe una descripción no vacía, mostrarla como texto; si no, mostrar «Description unavailable». La regla se utiliza en las vistas de detalle de podcast y de episodio.
 
 La vista observa la clave del listado existente mediante `useCachedPodcastDescription`, con la consulta deshabilitada para no iniciar una solicitud. No utiliza props de navegación como fuente, no consulta el `feedUrl` ni procesa su XML para esta finalidad. La descripción se deriva para la presentación y no se copia al resultado cacheado del lookup ni a Context API. Los datos del listado y del detalle conservan sus propios tiempos de actualización.
 
@@ -35,15 +35,15 @@ La lectura puede devolver datos del listado que sigan presentes en caché aunque
 
 - La navegación desde el listado suele disponer de la descripción correspondiente, siempre que el campo exista y la entrada permanezca en caché.
 - Una URL directa puede mostrarla si se restaura la caché del listado y contiene el ID. Sin esa caché, se mostrará el estado de ausencia.
-- Se acepta esta limitación para simplificar la solución, pero **no se garantiza el requisito de mostrar la descripción para todos los accesos**. Debe quedar documentada en el README y no presentarse como cumplimiento universal.
+- Se acepta esta limitación para simplificar la solución, pero **no se garantiza el requisito de mostrar la descripción para todos los accesos**. El README documenta esta limitación y no la presenta como cumplimiento universal.
 - No se debe mostrar la descripción de un episodio como si fuera la del podcast. React representará el texto sin interpretar HTML; la sanitización del HTML de episodios se trata aparte en el hito 5.
 - Las comprobaciones de datos anteriores son una muestra puntual, no pruebas de la aplicación ni garantía del contrato futuro de Apple.
 
 ## Verificación
 
-- Las pruebas automatizadas comprueban la selección por ID, la ausencia de caché o descripción, el acceso directo con ambas cachés restauradas y la actualización de la descripción al cambiar el listado.
+- Las pruebas automatizadas comprueban la selección por ID, la ausencia de caché o descripción, el acceso directo con caché restaurada y la actualización de la descripción al cambiar el listado. La vista de episodio también usa el hook de lectura de la descripción cacheada.
 - También comprueban que leer el listado cacheado, incluso caducado, no inicia una petición ni modifica los datos del detalle, y que las etiquetas se presentan como texto.
-- Queda pendiente comprobar el comportamiento en el navegador con respuestas reales y repetirlo en el detalle de episodio cuando se implemente. Las pruebas automatizadas no sustituyen esa verificación.
+- La vista de episodio ya está implementada y se incluyó en la comprobación manual de navegación con datos reales y caché disponible. Esa comprobación no garantiza la disponibilidad de la descripción en accesos directos sin caché del listado. Las pruebas automatizadas tampoco sustituyen la verificación en el navegador.
 
 ## Referencias
 
